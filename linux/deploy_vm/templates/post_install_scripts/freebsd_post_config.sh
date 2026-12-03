@@ -103,6 +103,32 @@ if [ -f "/dist/packages/repos/FreeBSD_install_cdrom.conf" ]; then
     rm -rf /usr/local/etc/pkg/repos/FreeBSD_install_cdrom.conf
 fi
 
+# Temporary workaround: the FreeBSD 14 i386 quarterly catalogue is unusable.
+# Apply after the ISO package attempt, and only to the verified affected release.
+case "${machtype}:$(freebsd-version -u)" in
+    i386:14.5-RELEASE)
+        echo "Using latest package repositories for FreeBSD 14.5-RELEASE i386" > /dev/ttyu0
+        cat > /usr/local/etc/pkg/repos/FreeBSD.conf <<'EOF'
+FreeBSD: {
+    url: "pkg+https://pkg.FreeBSD.org/FreeBSD:14:i386/latest",
+    mirror_type: "srv",
+    signature_type: "fingerprints",
+    fingerprints: "/usr/share/keys/pkg",
+    enabled: yes
+}
+EOF
+        cat > /usr/local/etc/pkg/repos/FreeBSD-kmods.conf <<'EOF'
+FreeBSD-kmods: {
+    url: "pkg+https://pkg.FreeBSD.org/FreeBSD:14:i386/kmods_latest_5",
+    mirror_type: "srv",
+    signature_type: "fingerprints",
+    fingerprints: "/usr/share/keys/pkg",
+    enabled: yes
+}
+EOF
+        ;;
+esac
+
 env ASSUME_ALWAYS_YES=YES pkg update -f > /dev/ttyu0
 # Hit issue: reset by peer during install packages. So try multiple times to install packages
 if [ "$failed_packages" != "" ]; then
