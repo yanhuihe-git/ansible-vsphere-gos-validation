@@ -132,6 +132,39 @@
     new_network_adapter_name: "{{ new_network_adapter_status.device }}"
     new_network_adapter_mac: "{{ new_network_adapter_status.macaddress }}"
 
+# NetworkManager can auto-activate a DHCP connection before ifupdown configures
+# the new adapter, then remove its static address when DHCP activation fails.
+- name: "Keep the new network adapter under ifupdown management on Debian"
+  when:
+    - guest_os_ansible_distribution == 'Debian'
+    - guest_os_network_manager == 'traditional'
+    - new_network_adapter_mac != guest_primary_nic_mac
+  block:
+    - name: "Check whether NetworkManager is active"
+      ansible.builtin.command: "systemctl is-active NetworkManager"
+      register: network_manager_active
+      changed_when: false
+      failed_when: false
+      delegate_to: "{{ vm_guest_ip }}"
+
+    - name: "Release the new network adapter from NetworkManager"
+      when: network_manager_active.stdout | trim == 'active'
+      block:
+        - name: "Stop NetworkManager from managing '{{ new_network_adapter_name }}'"
+          ansible.builtin.command: "nmcli device set {{ new_network_adapter_name }} managed no"
+          delegate_to: "{{ vm_guest_ip }}"
+
+        - name: "Wait for NetworkManager to release '{{ new_network_adapter_name }}'"
+          ansible.builtin.command: "nmcli -g GENERAL.NM-MANAGED device show {{ new_network_adapter_name }}"
+          environment:
+            LC_ALL: C
+          register: network_adapter_nm_managed
+          changed_when: false
+          until: network_adapter_nm_managed.stdout | trim == 'no'
+          retries: 10
+          delay: 1
+          delegate_to: "{{ vm_guest_ip }}"
+
 - name: "Apply new network config for the new {{ adapter_type }} network adapter"
   include_tasks: apply_new_network_config.yml
 
